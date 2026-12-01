@@ -38,6 +38,8 @@ import {
   FileText
 } from 'lucide-react';
 import { storageService } from '../services/storage';
+import { ExchangeLogo } from '../components/TradeModal';
+import { formatCurrency, formatDateTime } from '../utils/formatters';
 
 export function SettingsView({ 
   currency = 'INR', 
@@ -51,7 +53,10 @@ export function SettingsView({
   user,
   trades = [],
   onOpenImportModal,
-  setCurrentTab
+  setCurrentTab,
+  brokerStatus = null,
+  onOpenBrokerModal,
+  onSyncBroker
 }) {
   // Helper for user-scoped storage key
   const getStorageKey = () => {
@@ -792,6 +797,73 @@ export function SettingsView({
         <div className="flex items-center space-x-2 text-sm font-bold text-white border-b border-[#1E2638] pb-3 font-jakarta">
           <Link2 className="w-4 h-4 text-[#38BDF8]" />
           <span>6. Connected Accounts & Broker Integrations</span>
+        </div>
+
+        {/* Featured Automated Broker: Delta Exchange India */}
+        <div className="p-5 rounded-2xl bg-[#0B0F19] border border-sky-500/30 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-md">
+          <div className="flex items-start space-x-3.5">
+            <div className="w-11 h-11 rounded-xl bg-[#111726] border border-[#1E2638] flex items-center justify-center p-2 shrink-0">
+              <ExchangeLogo exchange="Delta Exchange" className="w-7 h-7" />
+            </div>
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-sm font-extrabold text-white font-jakarta">
+                  Delta Exchange India API
+                </span>
+                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold font-mono border ${
+                  brokerStatus?.connected
+                    ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+                    : 'bg-slate-800 text-slate-400 border-slate-700'
+                }`}>
+                  {brokerStatus?.connected
+                    ? brokerStatus?.wsConnected ? '● CONNECTED (WS LIVE)' : '● CONNECTED'
+                    : 'NOT CONNECTED'}
+                </span>
+              </div>
+              <p className="text-xs text-slate-400">
+                Read-only real-time REST + WebSocket auto-sync for orders, fills, grouped positions, SL/TP & funding fees.
+              </p>
+              {brokerStatus?.connected && brokerStatus?.account && (
+                <div className="flex flex-wrap items-center gap-3 pt-1 text-[11px] font-mono text-slate-300">
+                  <span>
+                    Balance: <strong className="text-sky-400">{formatCurrency(brokerStatus.account.balanceINR || 0, currency)}</strong>
+                  </span>
+                  <span>•</span>
+                  <span>
+                    Synced: <strong>{brokerStatus.account.tradesCount || 0} trades</strong>
+                  </span>
+                  {brokerStatus.account.lastSyncedAt && (
+                    <>
+                      <span>•</span>
+                      <span className="text-slate-400">
+                        Last Sync: {formatDateTime(brokerStatus.account.lastSyncedAt)} IST
+                      </span>
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {brokerStatus?.connected && onSyncBroker && (
+              <button
+                type="button"
+                onClick={onSyncBroker}
+                className="px-3.5 py-2 rounded-xl border border-sky-500/30 bg-sky-500/10 text-sky-400 hover:bg-sky-500/20 text-xs font-bold flex items-center space-x-1.5 cursor-pointer"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>Sync Now</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onOpenBrokerModal}
+              className="px-4 py-2 rounded-xl bg-gradient-to-r from-[#FF7A00] to-[#00C853] hover:opacity-95 text-white text-xs font-extrabold shadow-md cursor-pointer"
+            >
+              {brokerStatus?.connected ? 'Manage Delta API' : 'Connect Delta Exchange'}
+            </button>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

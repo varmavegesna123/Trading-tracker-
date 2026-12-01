@@ -8,6 +8,8 @@ import { CSVImportModal } from './components/CSVImportModal';
 import { ChartLightboxModal } from './components/ChartLightboxModal';
 import { PreTradeChecklistModal } from './components/PreTradeChecklistModal';
 import { AuthModal } from './components/AuthModal';
+import { BrokerConnectionModal } from './components/BrokerConnectionModal';
+import { TradeDetailModal } from './components/TradeDetailModal';
 
 import { DashboardView } from './views/DashboardView';
 import { TradeLogView } from './views/TradeLogView';
@@ -23,6 +25,7 @@ import { NotesView } from './views/NotesView';
 
 import { storageService } from './services/storage';
 import { authService } from './services/auth';
+import { brokerService } from './services/brokerService';
 import { calculateTradePnL } from './utils/formatters';
 
 export function App() {
@@ -47,6 +50,10 @@ export function App() {
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [isPreTradeChecklistOpen, setIsPreTradeChecklistOpen] = useState(false);
   const [selectedChartTrade, setSelectedChartTrade] = useState(null);
+  const [isBrokerModalOpen, setIsBrokerModalOpen] = useState(false);
+  const [brokerStatus, setBrokerStatus] = useState(null);
+  const [isSyncingBroker, setIsSyncingBroker] = useState(false);
+  const [selectedDetailTrade, setSelectedDetailTrade] = useState(null);
 
   // Layout States
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -128,6 +135,70 @@ export function App() {
 
   const handleToggleDarkMode = () => {
     setDarkMode(prev => !prev);
+  };
+
+  // Merge automated Delta Exchange trades with existing local/manual trades without duplication
+  const refreshBrokerAndTrades = async () => {
+    try {
+      const statusRes = await brokerService.getStatus();
+      setBrokerStatus(statusRes);
+      if (statusRes?.connected) {
+        const deltaTrades = await brokerService.getDeltaTrades();
+        if (Array.isArray(deltaTrades) && deltaTrades.length > 0) {
+          setTrades((prev) => {
+            const byId = new Map();
+            prev.forEach((t) => {
+              if (t && t.id) byId.set(String(t.id), t);
+            });
+            deltaTrades.forEach((dt) => {
+              if (dt && dt.id) byId.set(String(dt.id), dt);
+            });
+            const merged = Array.from(byId.values()).sort(
+              (a, b) => new Date(b.entryDate || 0) - new Date(a.entryDate || 0)
+            );
+            storageService.saveTrades(merged);
+            return merged;
+          });
+        }
+      }
+    } catch (err) {
+      console.warn('Broker refresh skipped:', err);
+    }
+  };
+
+  // Fetch initial broker status once authenticated user loads & poll live updates every 20s
+  useEffect(() => {
+    if (!user) return;
+    refreshBrokerAndTrades();
+
+    const interval = setInterval(() => {
+      if (brokerStatus?.connected) {
+        refreshBrokerAndTrades();
+      }
+    }, 20000);
+
+    return () => clearInterval(interval);
+  }, [user, brokerStatus?.connected]);
+
+  const handleSyncBrokerNow = async () => {
+    setIsSyncingBroker(true);
+    try {
+      await brokerService.syncNow();
+      await refreshBrokerAndTrades();
+    } catch (err) {
+      console.warn('Manual broker sync failed:', err);
+    } finally {
+      setIsSyncingBroker(false);
+    }
+  };
+
+  const handleUpdateTradeDetail = (updatedTrade) => {
+    setTrades((prev) => {
+      const next = prev.map((t) => (t && t.id === updatedTrade.id ? updatedTrade : t));
+      storageService.saveTrades(next);
+      return next;
+    });
+    setSelectedDetailTrade(updatedTrade);
   };
 
   // Auth Handlers
@@ -327,6 +398,9 @@ export function App() {
           darkMode={darkMode}
           onToggleDarkMode={handleToggleDarkMode}
           trades={trades}
+          brokerStatus={brokerStatus}
+          onOpenBrokerModal={() => setIsBrokerModalOpen(true)}
+          isSyncingBroker={isSyncingBroker}
         />
 
         {/* View Router */}
@@ -341,6 +415,9 @@ export function App() {
               onOpenCalculator={() => setIsCalculatorOpen(true)}
               onOpenImportModal={() => setIsImportModalOpen(true)}
               onViewTradeChart={(trade) => setSelectedChartTrade(trade)}
+              onViewTradeDetail={(trade) => setSelectedDetailTrade(trade)}
+              brokerStatus={brokerStatus}
+              onOpenBrokerModal={() => setIsBrokerModalOpen(true)}
               setCurrentTab={setCurrentTab}
             />
           )}
@@ -356,6 +433,7 @@ export function App() {
               onExportCSV={storageService.exportTradesCSV}
               onOpenImportModal={() => setIsImportModalOpen(true)}
               onViewTradeChart={(trade) => setSelectedChartTrade(trade)}
+              onViewTradeDetail={(trade) => setSelectedDetailTrade(trade)}
               searchTerm={searchTerm}
               setSearchTerm={setSearchTerm}
               darkMode={darkMode}
@@ -374,6 +452,7 @@ export function App() {
               trades={trades}
               currency={settings.currency}
               onEditTrade={handleEditTrade}
+              onViewTradeDetail={(trade) => setSelectedDetailTrade(trade)}
             />
           )}
 
@@ -434,6 +513,9 @@ export function App() {
               trades={trades}
               onOpenImportModal={() => setIsImportModalOpen(true)}
               setCurrentTab={setCurrentTab}
+              brokerStatus={brokerStatus}
+              onOpenBrokerModal={() => setIsBrokerModalOpen(true)}
+              onSyncBroker={handleSyncBrokerNow}
             />
           )}
         </main>
@@ -489,6 +571,24 @@ export function App() {
         onClose={() => setSelectedChartTrade(null)}
         trade={selectedChartTrade}
         currency={settings.currency}
+      />
+
+      <BrokerConnectionModal
+        isOpen={isBrokerModalOpen}
+        onClose={() => setIsBrokerModalOpen(false)}
+        currency={settings.currency}
+        darkMode={darkMode}
+        onSyncSuccess={refreshBrokerAndTrades}
+      />
+
+      <TradeDetailModal
+        isOpen={Boolean(selectedDetailTrade)}
+        onClose={() => setSelectedDetailTrade(null)}
+        trade={selectedDetailTrade}
+        currency={settings.currency}
+        darkMode={darkMode}
+        onUpdateTrade={handleUpdateTradeDetail}
+        onEditManualTrade={handleEditTrade}
       />
 
     </div>

@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
-import { Calendar, Plus, Menu, LogIn, LogOut, Sun, Moon } from 'lucide-react';
+import { Calendar, Plus, Menu, LogIn, LogOut, Sun, Moon, RefreshCw } from 'lucide-react';
 import { GlassCalendarPickerModal } from './GlassCalendarPickerModal';
+import { ExchangeLogo } from './TradeModal';
 
 export function Header({ 
   currentTab, 
@@ -12,7 +13,10 @@ export function Header({
   setMobileMenuOpen,
   darkMode = true,
   onToggleDarkMode,
-  trades = []
+  trades = [],
+  brokerStatus = null,
+  onOpenBrokerModal,
+  isSyncingBroker = false
 }) {
   const [isCalendarPickerOpen, setIsCalendarPickerOpen] = useState(false);
   const [customRange, setCustomRange] = useState(null);
@@ -104,6 +108,33 @@ export function Header({
             <span>{dateRangeLabel}</span>
             <span className="text-slate-500 text-[10px]">▼</span>
           </button>
+
+          {/* Delta Exchange Broker Connection / Live Status Pill */}
+          {onOpenBrokerModal && (
+            <button
+              onClick={onOpenBrokerModal}
+              className={`hidden md:flex items-center space-x-2 px-3 py-2 rounded-xl border text-xs font-bold transition cursor-pointer ${
+                brokerStatus?.connected
+                  ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/15'
+                  : 'bg-[#111726] border-[#1E2638] text-slate-300 hover:text-white hover:border-sky-500/40'
+              }`}
+              title={brokerStatus?.connected ? 'Delta Exchange Connected — Click to manage or sync' : 'Connect Delta Exchange India API'}
+            >
+              <ExchangeLogo exchange="Delta Exchange" className="w-4 h-4" />
+              <span>
+                {brokerStatus?.connected
+                  ? brokerStatus?.wsConnected ? 'Delta Live' : 'Delta Synced'
+                  : 'Connect Broker'}
+              </span>
+              {isSyncingBroker ? (
+                <RefreshCw className="w-3 h-3 animate-spin text-sky-400" />
+              ) : (
+                <span className={`w-1.5 h-1.5 rounded-full ${
+                  brokerStatus?.connected ? 'bg-emerald-400 animate-pulse' : 'bg-slate-500'
+                }`} />
+              )}
+            </button>
+          )}
 
           {/* + New Trade Button */}
           <button

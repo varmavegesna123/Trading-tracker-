@@ -19,6 +19,8 @@ import {
   ResponsiveContainer, 
   BarChart, 
   Bar, 
+  AreaChart,
+  Area,
   XAxis, 
   YAxis, 
   Tooltip, 
@@ -27,7 +29,7 @@ import {
   Cell, 
   CartesianGrid 
 } from 'recharts';
-import { formatCurrency, formatDate, calculateTradePnL } from '../utils/formatters';
+import { formatCurrency, formatDate, getDateKeyIST, calculateTradePnL } from '../utils/formatters';
 
 const PIE_COLORS = ['#10B981', '#EF4444', '#475569'];
 
@@ -48,6 +50,18 @@ export function AnalyticsView({ trades = [], currency = 'INR' }) {
 
     const strategyStats = {};
     const monthlyStats = {};
+    const pairStats = {};
+    const sessionStats = {
+      Asia: { name: 'Asia', count: 0, wins: 0, pnl: 0 },
+      London: { name: 'London', count: 0, wins: 0, pnl: 0 },
+      'New York': { name: 'New York', count: 0, wins: 0, pnl: 0 },
+    };
+    const directionStats = {
+      LONG: { name: 'Long', count: 0, wins: 0, pnl: 0 },
+      SHORT: { name: 'Short', count: 0, wins: 0, pnl: 0 },
+    };
+    const dailyMap = {};
+
     const confluenceStats = {
       4: { count: 0, wins: 0, pnl: 0 },
       3: { count: 0, wins: 0, pnl: 0 },
@@ -56,8 +70,11 @@ export function AnalyticsView({ trades = [], currency = 'INR' }) {
       0: { count: 0, wins: 0, pnl: 0 }
     };
 
-    closed.forEach(t => {
-      const { pnlAmount } = calculateTradePnL(t);
+    const sortedClosed = [...closed].sort((a, b) => new Date(a.exitDate || a.entryDate || 0) - new Date(b.exitDate || b.entryDate || 0));
+
+    sortedClosed.forEach(t => {
+      const { pnlAmount, tradingFees = 0, fundingFees = 0 } = calculateTradePnL(t);
+      const totalFees = tradingFees + fundingFees;
       
       if (pnlAmount > 0) {
         if (!bestTrade || pnlAmount > calculateTradePnL(bestTrade).pnlAmount) {
@@ -77,6 +94,35 @@ export function AnalyticsView({ trades = [], currency = 'INR' }) {
         totalLossAmount += Math.abs(pnlAmount);
       } else {
         breakevenCount += 1;
+      }
+
+      // Direction stats
+      const dir = (t.direction || 'LONG').toUpperCase() === 'SHORT' ? 'SHORT' : 'LONG';
+      directionStats[dir].count += 1;
+      directionStats[dir].pnl += pnlAmount;
+      if (pnlAmount > 0) directionStats[dir].wins += 1;
+
+      // Pair stats
+      const sym = t.symbol || 'UNKNOWN';
+      if (!pairStats[sym]) pairStats[sym] = { symbol: sym, count: 0, wins: 0, pnl: 0, fees: 0 };
+      pairStats[sym].count += 1;
+      pairStats[sym].pnl += pnlAmount;
+      pairStats[sym].fees += totalFees;
+      if (pnlAmount > 0) pairStats[sym].wins += 1;
+
+      // Session stats
+      const sess = sessionStats[t.session] ? t.session : 'New York';
+      sessionStats[sess].count += 1;
+      sessionStats[sess].pnl += pnlAmount;
+      if (pnlAmount > 0) sessionStats[sess].wins += 1;
+
+      // Daily Aggregation in IST
+      const dKey = getDateKeyIST(t.exitDate || t.entryDate);
+      if (dKey) {
+        if (!dailyMap[dKey]) dailyMap[dKey] = { date: dKey, pnl: 0, fees: 0, trades: 0 };
+        dailyMap[dKey].pnl += pnlAmount;
+        dailyMap[dKey].fees += totalFees;
+        dailyMap[dKey].trades += 1;
       }
 
       const confScore = [t.h1Bias, t.m15Structure, t.m5EntryPoi, t.m1BosChoch].filter(Boolean).length;
@@ -148,6 +194,47 @@ export function AnalyticsView({ trades = [], currency = 'INR' }) {
       };
     }).sort((a, b) => b.netPnL - a.netPnL);
 
+    // Daily cumulative P&L, Drawdown & Fees series
+    let cumPnl = 0;
+    let peak = 0;
+    let cumFees = 0;
+    const dailySeriesData = Object.keys(dailyMap).sort().map(dk => {
+      const item = dailyMap[dk];
+      cumPnl += item.pnl;
+      cumFees += item.fees;
+      if (cumPnl > peak) peak = cumPnl;
+      const drawdown = -(peak - cumPnl);
+      return {
+        date: dk.slice(5),
+        dailyPnl: item.pnl,
+        cumulativePnl: cumPnl,
+        drawdown,
+        fees: item.fees,
+        cumulativeFees: cumFees,
+      };
+    });
+
+    const directionComparison = [
+      {
+        ...directionStats.LONG,
+        winRate: directionStats.LONG.count > 0 ? (directionStats.LONG.wins / directionStats.LONG.count) * 100 : 0,
+      },
+      {
+        ...directionStats.SHORT,
+        winRate: directionStats.SHORT.count > 0 ? (directionStats.SHORT.wins / directionStats.SHORT.count) * 100 : 0,
+      }
+    ];
+
+    const pairStatsList = Object.values(pairStats).map(p => ({
+      ...p,
+      winRate: p.count > 0 ? (p.wins / p.count) * 100 : 0,
+    })).sort((a, b) => b.pnl - a.pnl);
+
+    const sessionStatsList = Object.values(sessionStats).map(s => ({
+      ...s,
+      winRate: s.count > 0 ? (s.wins / s.count) * 100 : 0,
+    }));
+
     return {
       totalClosed,
       winCount,
@@ -162,6 +249,10 @@ export function AnalyticsView({ trades = [], currency = 'INR' }) {
       bestTrade,
       worstTrade,
       monthlyChartData,
+      dailySeriesData,
+      directionComparison,
+      pairStatsList,
+      sessionStatsList,
       confluenceStats,
       strategyList
     };
@@ -216,6 +307,17 @@ export function AnalyticsView({ trades = [], currency = 'INR' }) {
             }`}
           >
             Monthly Performance
+          </button>
+
+          <button
+            onClick={() => setActiveTab('breakdown')}
+            className={`px-3.5 py-1.5 text-xs font-extrabold rounded-lg transition font-jakarta ${
+              activeTab === 'breakdown'
+                ? 'bg-[#38BDF8] text-white shadow-md shadow-sky-500/20'
+                : 'text-slate-400 hover:text-white'
+            }`}
+          >
+            Pairs, Sessions & Drawdown
           </button>
 
           <button
@@ -528,6 +630,165 @@ export function AnalyticsView({ trades = [], currency = 'INR' }) {
               <div className="h-full flex items-center justify-center text-xs text-slate-500">
                 Monthly performance data will render as trades are closed
               </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* PAIRS, SESSIONS, LONG VS SHORT, DRAWNDOWN & FEES BREAKDOWN TAB */}
+      {activeTab === 'breakdown' && (
+        <div className="space-y-6">
+          {/* Cumulative P&L + Drawdown Curves */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div className="p-6 rounded-2xl glass-box space-y-4">
+              <div className="border-b border-[#1E2638] pb-3">
+                <h3 className="text-sm font-bold text-white font-jakarta">Daily Cumulative P&L</h3>
+                <p className="text-xs text-slate-400 mt-0.5">Cumulative net profit progression over trading days</p>
+              </div>
+              <div className="h-56 w-full">
+                {analytics.dailySeriesData.length > 0 ? (
+                  <ResponsiveContainer width="100%" height="100%">
+                    <AreaChart data={analytics.dailySeriesData} margin={{ top: 10, right: 10, left: -15, bottom: 0 }}>
+                      <defs>
+                        <linearGradient id="cumPnlGrad" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="5%" stopColor="#10B981" stopOpacity={0.35} />
+                          <stop offset="95%" stopColor="#10B981" stopOpacity={0} />
+                        </linearGradient>
+                      </defs>
+                      <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#1E2638" opacity={0.5} />
+                      <XAxis dataKey="date" tick={{ fontSize: 10, fill: '#64748B' }} axisLine={false} tickLine={false} />
+                      <YAxis tick={{ fontSize: 10, fill: '#64748B' }} axisLine={false} tickLine={false} tickFormatter={(v) => formatCurrency(v, currency, 'INR', { notation: 'compact' })} />
+                      <Tooltip
+                        contentStyle={{ backgroundColor: '#0B0F19', borderColor: '#1E2638', borderRadius: '12px', color: '#fff', fontSize: '11px' }}
+                        formatter={(v) => [formatCurrency(v, currency), 'Cumulative P&L']}
+                      />
+                      <Area type="monotone" dataKey="cumulativePnl" stroke="#10B981" strokeWidth={2} fill="url(#cumPnlGrad)" />
+                    </AreaChart>
+                  </ResponsiveContainer>
+                ) : (
+                  <div className="h-full flex items-center justify-center text-xs text-slate-500">No closed trades recorded yet</div>
+                )}
+              </div>
+            </div>
+
+            <div className="p-6 rounded-2xl glass-box space-y-4">
+              <div className="border-b border-[#1E2638] pb-3">
+                <h3 className="text-sm font-bold text-white font-jakarta">Drawdown Curve & Trading Fees Over Time</h3>
+                <p className="text-xs text-slate-400 mt-0.5">Peak-to-trough drawdown across closed days</p>
+              </div>
+              <div className="h-56 w-full">
+                {analytics.dailySeriesData.length > 0 ? (
+                  <ResponsiveContainer width="100%" height="100%">
+                    <AreaChart data={analytics.dailySeriesData} margin={{ top: 10, right: 10, left: -15, bottom: 0 }}>
+                      <defs>
+                        <linearGradient id="ddGrad" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="5%" stopColor="#EF4444" stopOpacity={0.35} />
+                          <stop offset="95%" stopColor="#EF4444" stopOpacity={0} />
+                        </linearGradient>
+                      </defs>
+                      <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#1E2638" opacity={0.5} />
+                      <XAxis dataKey="date" tick={{ fontSize: 10, fill: '#64748B' }} axisLine={false} tickLine={false} />
+                      <YAxis tick={{ fontSize: 10, fill: '#64748B' }} axisLine={false} tickLine={false} tickFormatter={(v) => formatCurrency(v, currency, 'INR', { notation: 'compact' })} />
+                      <Tooltip
+                        contentStyle={{ backgroundColor: '#0B0F19', borderColor: '#1E2638', borderRadius: '12px', color: '#fff', fontSize: '11px' }}
+                        formatter={(v, name) => [formatCurrency(v, currency), name === 'drawdown' ? 'Drawdown' : 'Daily Fees']}
+                      />
+                      <Area type="monotone" dataKey="drawdown" stroke="#EF4444" strokeWidth={2} fill="url(#ddGrad)" />
+                      <Area type="monotone" dataKey="cumulativeFees" stroke="#F59E0B" strokeWidth={1.5} fillOpacity={0} />
+                    </AreaChart>
+                  </ResponsiveContainer>
+                ) : (
+                  <div className="h-full flex items-center justify-center text-xs text-slate-500">No drawdown history yet</div>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Long vs Short + Performance by Trading Session */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div className="p-6 rounded-2xl glass-box space-y-4">
+              <div className="border-b border-[#1E2638] pb-3">
+                <h3 className="text-sm font-bold text-white font-jakarta">Long vs Short Performance</h3>
+                <p className="text-xs text-slate-400 mt-0.5">Directional edge comparison across closed positions</p>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                {analytics.directionComparison.map((d) => (
+                  <div key={d.name} className={`p-4 rounded-xl border ${d.name === 'Long' ? 'bg-emerald-500/5 border-emerald-500/20' : 'bg-rose-500/5 border-rose-500/20'}`}>
+                    <span className={`text-xs font-extrabold uppercase ${d.name === 'Long' ? 'text-emerald-400' : 'text-rose-400'}`}>
+                      {d.name} Trades
+                    </span>
+                    <div className={`text-lg font-extrabold font-mono mt-1 ${d.pnl >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                      {d.pnl >= 0 ? '+' : ''}{formatCurrency(d.pnl, currency)}
+                    </div>
+                    <div className="text-[11px] font-mono text-slate-400 mt-1">
+                      {d.count} Trades • {d.winRate.toFixed(1)}% Win Rate
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="p-6 rounded-2xl glass-box space-y-4">
+              <div className="border-b border-[#1E2638] pb-3">
+                <h3 className="text-sm font-bold text-white font-jakarta">Performance by Trading Session</h3>
+                <p className="text-xs text-slate-400 mt-0.5">Asia vs London vs New York session profitability</p>
+              </div>
+              <div className="h-44 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={analytics.sessionStatsList} margin={{ top: 10, right: 10, left: -15, bottom: 0 }}>
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#1E2638" opacity={0.5} />
+                    <XAxis dataKey="name" tick={{ fontSize: 10, fill: '#64748B' }} axisLine={false} tickLine={false} />
+                    <YAxis tick={{ fontSize: 10, fill: '#64748B' }} axisLine={false} tickLine={false} tickFormatter={(v) => formatCurrency(v, currency, 'INR', { notation: 'compact' })} />
+                    <Tooltip
+                      contentStyle={{ backgroundColor: '#0B0F19', borderColor: '#1E2638', borderRadius: '12px', color: '#fff', fontSize: '11px' }}
+                      formatter={(v) => [formatCurrency(v, currency), 'Session P&L']}
+                    />
+                    <Bar dataKey="pnl" maxBarSize={44} radius={[6, 6, 0, 0]}>
+                      {analytics.sessionStatsList.map((entry, idx) => (
+                        <Cell key={idx} fill={entry.pnl >= 0 ? '#38BDF8' : '#EF4444'} />
+                      ))}
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+          </div>
+
+          {/* Performance by Trading Pair Table + Chart */}
+          <div className="p-6 rounded-2xl glass-box space-y-4">
+            <div className="border-b border-[#1E2638] pb-3">
+              <h3 className="text-sm font-bold text-white font-jakarta">Performance by Trading Pair</h3>
+              <p className="text-xs text-slate-400 mt-0.5">Net P&L, win rate, and commissions broken down per Delta Exchange contract</p>
+            </div>
+            {analytics.pairStatsList.length > 0 ? (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="text-[10px] font-bold text-slate-500 uppercase border-b border-[#1E2638]">
+                      <th className="py-2.5 px-3">TRADING PAIR</th>
+                      <th className="py-2.5 px-3">TRADES</th>
+                      <th className="py-2.5 px-3">WIN RATE</th>
+                      <th className="py-2.5 px-3">TOTAL FEES</th>
+                      <th className="py-2.5 px-3 text-right">NET P&L</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#1E2638]/50">
+                    {analytics.pairStatsList.map((p) => (
+                      <tr key={p.symbol} className="hover:bg-[#0B0F19]/50 transition">
+                        <td className="py-3 px-3 font-bold font-mono text-white">{p.symbol}</td>
+                        <td className="py-3 px-3 font-mono text-slate-300">{p.count}</td>
+                        <td className="py-3 px-3 font-mono text-sky-400">{p.winRate.toFixed(1)}%</td>
+                        <td className="py-3 px-3 font-mono text-amber-400">-{formatCurrency(p.fees, currency)}</td>
+                        <td className={`py-3 px-3 text-right font-mono font-bold ${p.pnl >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                          {p.pnl >= 0 ? '+' : ''}{formatCurrency(p.pnl, currency)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <div className="py-6 text-center text-xs text-slate-500">No pair analytics available yet</div>
             )}
           </div>
         </div>

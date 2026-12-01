@@ -1,8 +1,8 @@
 import React, { useState, useMemo } from 'react';
 import { ChevronLeft, ChevronRight, Calendar as CalendarIcon, TrendingUp, TrendingDown, ArrowUpRight, Clock } from 'lucide-react';
-import { formatCurrency, calculateTradePnL } from '../utils/formatters';
+import { formatCurrency, formatDateTime, getDateKeyIST, calculateTradePnL } from '../utils/formatters';
 
-export function CalendarView({ trades = [], currency = 'INR', onEditTrade }) {
+export function CalendarView({ trades = [], currency = 'INR', onEditTrade, onViewTradeDetail }) {
   const [currentMonthDate, setCurrentMonthDate] = useState(new Date());
   const [selectedDayTrades, setSelectedDayTrades] = useState(null);
   const [selectedDateStr, setSelectedDateStr] = useState(null);
@@ -10,19 +10,22 @@ export function CalendarView({ trades = [], currency = 'INR', onEditTrade }) {
   const year = currentMonthDate.getFullYear();
   const month = currentMonthDate.getMonth();
 
-  // Compute daily net P&L map for current month
+  // Compute daily net P&L, trade count, and win rate map in Asia/Kolkata IST
   const dailyPnLMap = useMemo(() => {
     const map = {};
     trades.forEach(t => {
-      if (t && t.status === 'CLOSED' && t.exitDate && typeof t.exitDate === 'string') {
-        const dateKey = t.exitDate.slice(0, 10);
+      if (t && t.status === 'CLOSED') {
+        const dateKey = getDateKeyIST(t.exitDate || t.entryDate);
+        if (!dateKey) return;
         const { pnlAmount } = calculateTradePnL(t);
 
         if (!map[dateKey]) {
-          map[dateKey] = { netPnL: 0, tradesCount: 0, list: [] };
+          map[dateKey] = { netPnL: 0, tradesCount: 0, winCount: 0, winRate: 0, list: [] };
         }
         map[dateKey].netPnL += pnlAmount;
         map[dateKey].tradesCount += 1;
+        if (pnlAmount > 0) map[dateKey].winCount += 1;
+        map[dateKey].winRate = (map[dateKey].winCount / map[dateKey].tradesCount) * 100;
         map[dateKey].list.push(t);
       }
     });
@@ -42,7 +45,7 @@ export function CalendarView({ trades = [], currency = 'INR', onEditTrade }) {
       const monthStr = String(month + 1).padStart(2, '0');
       const dayStr = String(day).padStart(2, '0');
       const dateKey = `${year}-${monthStr}-${dayStr}`;
-      const dayData = dailyPnLMap[dateKey] || { netPnL: 0, tradesCount: 0, list: [] };
+      const dayData = dailyPnLMap[dateKey] || { netPnL: 0, tradesCount: 0, winCount: 0, winRate: 0, list: [] };
 
       cells.push({
         empty: false,
@@ -54,6 +57,38 @@ export function CalendarView({ trades = [], currency = 'INR', onEditTrade }) {
 
     return cells;
   }, [year, month, dailyPnLMap]);
+
+  // Monthly Summary KPIs
+  const monthlySummary = useMemo(() => {
+    let monthlyPnL = 0;
+    let profitableDays = 0;
+    let losingDays = 0;
+    let noTradeDays = 0;
+    let totalTrades = 0;
+    let totalWins = 0;
+
+    calendarGrid.forEach(cell => {
+      if (cell.empty) return;
+      if (cell.tradesCount > 0) {
+        monthlyPnL += cell.netPnL;
+        totalTrades += cell.tradesCount;
+        totalWins += cell.winCount;
+        if (cell.netPnL >= 0) profitableDays += 1;
+        else losingDays += 1;
+      } else {
+        noTradeDays += 1;
+      }
+    });
+
+    return {
+      monthlyPnL,
+      profitableDays,
+      losingDays,
+      noTradeDays,
+      totalTrades,
+      winRate: totalTrades > 0 ? (totalWins / totalTrades) * 100 : 0
+    };
+  }, [calendarGrid]);
 
   const monthLabel = currentMonthDate.toLocaleString('en-US', { month: 'long', year: 'numeric' });
 
@@ -97,6 +132,34 @@ export function CalendarView({ trades = [], currency = 'INR', onEditTrade }) {
           >
             <ChevronRight className="w-4 h-4" />
           </button>
+        </div>
+      </div>
+
+      {/* Monthly Calendar Summary Strip */}
+      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+        <div className="p-3.5 rounded-xl glass-box">
+          <span className="text-[10px] font-bold uppercase text-slate-400 block">Monthly Net P&L</span>
+          <span className={`text-sm font-extrabold font-mono mt-0.5 block ${monthlySummary.monthlyPnL >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+            {monthlySummary.monthlyPnL >= 0 ? '+' : ''}{formatCurrency(monthlySummary.monthlyPnL, currency)}
+          </span>
+        </div>
+        <div className="p-3.5 rounded-xl glass-box">
+          <span className="text-[10px] font-bold uppercase text-slate-400 block">Profitable Days</span>
+          <span className="text-sm font-extrabold font-mono text-emerald-400 mt-0.5 block">{monthlySummary.profitableDays} Days</span>
+        </div>
+        <div className="p-3.5 rounded-xl glass-box">
+          <span className="text-[10px] font-bold uppercase text-slate-400 block">Losing Days</span>
+          <span className="text-sm font-extrabold font-mono text-rose-400 mt-0.5 block">{monthlySummary.losingDays} Days</span>
+        </div>
+        <div className="p-3.5 rounded-xl glass-box">
+          <span className="text-[10px] font-bold uppercase text-slate-400 block">No-Trade Days</span>
+          <span className="text-sm font-extrabold font-mono text-slate-400 mt-0.5 block">{monthlySummary.noTradeDays} Days</span>
+        </div>
+        <div className="p-3.5 rounded-xl glass-box">
+          <span className="text-[10px] font-bold uppercase text-slate-400 block">Month Win Rate</span>
+          <span className="text-sm font-extrabold font-mono text-[#38BDF8] mt-0.5 block">
+            {monthlySummary.winRate.toFixed(1)}% ({monthlySummary.totalTrades}t)
+          </span>
         </div>
       </div>
 
@@ -161,7 +224,7 @@ export function CalendarView({ trades = [], currency = 'INR', onEditTrade }) {
                       <span className={`text-[9px] font-mono font-bold px-1.5 py-0.5 rounded ${
                         isProfit ? 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-300' : 'bg-rose-500/20 text-rose-600 dark:text-rose-300'
                       }`}>
-                        {cell.tradesCount}t
+                        {cell.tradesCount}t • {Math.round(cell.winRate)}%
                       </span>
                     )}
                   </div>
@@ -194,7 +257,7 @@ export function CalendarView({ trades = [], currency = 'INR', onEditTrade }) {
               Daily Trade Inspector
             </h3>
             <p className="text-xs text-slate-400 mb-4">
-              {selectedDateStr ? `Executions on ${selectedDateStr}` : 'Hover & click any small date box to inspect activity'}
+              {selectedDateStr ? `Executions on ${selectedDateStr} (IST)` : 'Click any date box to inspect trades & win rate'}
             </p>
 
             {selectedDayTrades && selectedDayTrades.length > 0 ? (
@@ -203,9 +266,13 @@ export function CalendarView({ trades = [], currency = 'INR', onEditTrade }) {
                   const { pnlAmount } = calculateTradePnL(t);
                   const isWin = pnlAmount >= 0;
                   return (
-                    <div key={t.id} className={`p-3 rounded-xl border transition-all ${
-                      isWin ? 'bg-emerald-950/20 border-emerald-500/30' : 'bg-rose-950/20 border-rose-500/30'
-                    }`}>
+                    <div 
+                      key={t.id} 
+                      onClick={() => onViewTradeDetail ? onViewTradeDetail(t) : (onEditTrade && onEditTrade(t))}
+                      className={`p-3 rounded-xl border transition-all cursor-pointer hover:scale-[1.01] ${
+                        isWin ? 'bg-emerald-950/20 border-emerald-500/30 hover:border-emerald-400' : 'bg-rose-950/20 border-rose-500/30 hover:border-rose-400'
+                      }`}
+                    >
                       <div className="flex items-center justify-between">
                         <span className="font-bold text-sm text-white uppercase font-mono">
                           {t.symbol}

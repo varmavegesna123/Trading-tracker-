@@ -12,7 +12,7 @@ import {
   Calendar,
   CheckCircle2
 } from 'lucide-react';
-import { formatCurrency, formatPrice, formatDate, formatPercent, calculateTradePnL } from '../utils/formatters';
+import { formatCurrency, formatPrice, formatDate, formatDateTime, getDateKeyIST, formatPercent, calculateTradePnL } from '../utils/formatters';
 import { CryptoIcon } from '../utils/cryptoIcons';
 
 export function TradeLogView({ 
@@ -25,6 +25,7 @@ export function TradeLogView({
   onExportCSV,
   onOpenImportModal,
   onViewTradeChart,
+  onViewTradeDetail,
   searchTerm,
   setSearchTerm,
   darkMode = true
@@ -35,7 +36,22 @@ export function TradeLogView({
 
   const [filterDirection, setFilterDirection] = useState('ALL');
   const [filterStatus, setFilterStatus] = useState('ALL');
+  const [filterOutcome, setFilterOutcome] = useState('ALL');
+  const [filterPair, setFilterPair] = useState('ALL');
   const [filterStrategy, setFilterStrategy] = useState('ALL');
+  const [filterSession, setFilterSession] = useState('ALL');
+  const [filterDate, setFilterDate] = useState('');
+
+  // Dynamic filter options
+  const uniquePairs = useMemo(() => {
+    const s = new Set((trades || []).map(t => t?.symbol).filter(Boolean));
+    return Array.from(s).sort();
+  }, [trades]);
+
+  const uniqueStrategies = useMemo(() => {
+    const s = new Set((trades || []).map(t => t?.strategy).filter(Boolean));
+    return Array.from(s).sort();
+  }, [trades]);
 
   const filteredTrades = useMemo(() => {
     return (trades || []).filter(t => {
@@ -46,13 +62,28 @@ export function TradeLogView({
       const nts = (t.notes || '').toLowerCase();
 
       const matchesSearch = !term || sym.includes(term) || strat.includes(term) || nts.includes(term);
-      const matchesDir = filterDirection === 'ALL' || t.direction === filterDirection;
-      const matchesStatus = filterStatus === 'ALL' || t.status === filterStatus;
+      const matchesDir = filterDirection === 'ALL' || (t.direction || '').toUpperCase() === filterDirection;
+      const matchesStatus = filterStatus === 'ALL' || (t.status || 'CLOSED').toUpperCase() === filterStatus;
+      const matchesPair = filterPair === 'ALL' || t.symbol === filterPair;
       const matchesStrat = filterStrategy === 'ALL' || t.strategy === filterStrategy;
+      const matchesSession = filterSession === 'ALL' || (t.session || 'New York') === filterSession;
 
-      return matchesSearch && matchesDir && matchesStatus && matchesStrat;
+      let matchesOutcome = true;
+      if (filterOutcome !== 'ALL') {
+        const { pnlAmount } = calculateTradePnL(t);
+        if (filterOutcome === 'WIN') matchesOutcome = t.status === 'CLOSED' && pnlAmount > 0;
+        if (filterOutcome === 'LOSS') matchesOutcome = t.status === 'CLOSED' && pnlAmount < 0;
+      }
+
+      let matchesDate = true;
+      if (filterDate) {
+        const tradeDay = getDateKeyIST(t.entryDate || t.exitDate);
+        matchesDate = tradeDay === filterDate;
+      }
+
+      return matchesSearch && matchesDir && matchesStatus && matchesPair && matchesStrat && matchesSession && matchesOutcome && matchesDate;
     });
-  }, [trades, searchTerm, filterDirection, filterStatus, filterStrategy]);
+  }, [trades, searchTerm, filterDirection, filterStatus, filterPair, filterStrategy, filterSession, filterOutcome, filterDate]);
 
   return (
     <div className="space-y-6 pb-12 font-sans">
@@ -81,6 +112,33 @@ export function TradeLogView({
         {/* Filter Pills & Actions */}
         <div className="flex flex-wrap items-center gap-2">
           
+          <input
+            type="date"
+            value={filterDate}
+            onChange={(e) => setFilterDate(e.target.value)}
+            title="Filter by Trade Date"
+            className={`px-2.5 py-2 text-xs font-bold rounded-xl border focus:outline-none transition cursor-pointer ${
+              isDark 
+                ? 'bg-[#0B0F19] text-slate-200 border-[#1E2638] focus:border-sky-500' 
+                : 'bg-white text-slate-800 border-slate-200 focus:border-sky-500 hover:border-slate-300'
+            }`}
+          />
+
+          <select
+            value={filterPair}
+            onChange={(e) => setFilterPair(e.target.value)}
+            className={`px-3 py-2 text-xs font-bold rounded-xl border focus:outline-none transition cursor-pointer ${
+              isDark 
+                ? 'bg-[#0B0F19] text-slate-200 border-[#1E2638] focus:border-sky-500' 
+                : 'bg-white text-slate-800 border-slate-200 focus:border-sky-500 hover:border-slate-300'
+            }`}
+          >
+            <option value="ALL">All Pairs</option>
+            {uniquePairs.map(pair => (
+              <option key={pair} value={pair}>{pair}</option>
+            ))}
+          </select>
+
           <select
             value={filterDirection}
             onChange={(e) => setFilterDirection(e.target.value)}
@@ -93,6 +151,50 @@ export function TradeLogView({
             <option value="ALL">All Directions</option>
             <option value="LONG">Long Only</option>
             <option value="SHORT">Short Only</option>
+          </select>
+
+          <select
+            value={filterOutcome}
+            onChange={(e) => setFilterOutcome(e.target.value)}
+            className={`px-3 py-2 text-xs font-bold rounded-xl border focus:outline-none transition cursor-pointer ${
+              isDark 
+                ? 'bg-[#0B0F19] text-slate-200 border-[#1E2638] focus:border-sky-500' 
+                : 'bg-white text-slate-800 border-slate-200 focus:border-sky-500 hover:border-slate-300'
+            }`}
+          >
+            <option value="ALL">All Outcomes</option>
+            <option value="WIN">Winning Only</option>
+            <option value="LOSS">Losing Only</option>
+          </select>
+
+          <select
+            value={filterSession}
+            onChange={(e) => setFilterSession(e.target.value)}
+            className={`px-3 py-2 text-xs font-bold rounded-xl border focus:outline-none transition cursor-pointer ${
+              isDark 
+                ? 'bg-[#0B0F19] text-slate-200 border-[#1E2638] focus:border-sky-500' 
+                : 'bg-white text-slate-800 border-slate-200 focus:border-sky-500 hover:border-slate-300'
+            }`}
+          >
+            <option value="ALL">All Sessions</option>
+            <option value="Asia">Asia</option>
+            <option value="London">London</option>
+            <option value="New York">New York</option>
+          </select>
+
+          <select
+            value={filterStrategy}
+            onChange={(e) => setFilterStrategy(e.target.value)}
+            className={`px-3 py-2 text-xs font-bold rounded-xl border focus:outline-none transition cursor-pointer max-w-[140px] ${
+              isDark 
+                ? 'bg-[#0B0F19] text-slate-200 border-[#1E2638] focus:border-sky-500' 
+                : 'bg-white text-slate-800 border-slate-200 focus:border-sky-500 hover:border-slate-300'
+            }`}
+          >
+            <option value="ALL">All Strategies</option>
+            {uniqueStrategies.map(st => (
+              <option key={st} value={st}>{st}</option>
+            ))}
           </select>
 
           <select
@@ -181,14 +283,16 @@ export function TradeLogView({
                 <tr className={`text-[10px] font-bold uppercase border-b ${
                   isDark ? 'text-slate-500 border-[#1E2638]' : 'text-slate-400 border-slate-200'
                 }`}>
-                  <th className="py-2.5 px-3">DATE & TIME</th>
-                  <th className="py-2.5 px-3">SYMBOL</th>
-                  <th className="py-2.5 px-3">DIRECTION</th>
-                  <th className="py-2.5 px-3">CONFLUENCE</th>
+                  <th className="py-2.5 px-3">DATE (IST)</th>
+                  <th className="py-2.5 px-3">INSTRUMENT</th>
+                  <th className="py-2.5 px-3">SIDE</th>
                   <th className="py-2.5 px-3">ENTRY</th>
                   <th className="py-2.5 px-3">EXIT</th>
-                  <th className="py-2.5 px-3">QTY</th>
-                  <th className="py-2.5 px-3">REALIZED P&L</th>
+                  <th className="py-2.5 px-3">QTY / LEV</th>
+                  <th className="py-2.5 px-3">GROSS P&L</th>
+                  <th className="py-2.5 px-3">FEES</th>
+                  <th className="py-2.5 px-3">NET P&L</th>
+                  <th className="py-2.5 px-3">R MULT</th>
                   <th className="py-2.5 px-3">STATUS</th>
                   <th className="py-2.5 px-3 text-right">ACTIONS</th>
                 </tr>
@@ -196,17 +300,44 @@ export function TradeLogView({
               <tbody className={`divide-y ${isDark ? 'divide-[#1E2638]/50' : 'divide-slate-100'}`}>
                 {filteredTrades.map((t, idx) => {
                   if (!t) return null;
-                  const { pnlAmount = 0, pnlPercent = 0 } = calculateTradePnL(t) || {};
+                  const { pnlAmount = 0, grossPnL = 0, tradingFees = 0, fundingFees = 0, pnlPercent = 0 } = calculateTradePnL(t) || {};
+                  const totalFees = tradingFees + fundingFees;
                   const isLong = (t.direction || 'LONG').toUpperCase() === 'LONG';
-                  const confCount = [t.h1Bias, t.m15Structure, t.m5EntryPoi, t.m1BosChoch].filter(Boolean).length;
                   const tradeId = t.id || `trade-${idx}`;
 
+                  const rMultiple = (() => {
+                    if (t.rMultiple !== undefined && t.rMultiple !== null) return Number(t.rMultiple);
+                    const sl = Number(t.stopLoss);
+                    const entry = Number(t.entryPrice);
+                    const qty = Number(t.quantity);
+                    if (sl > 0 && entry > 0 && sl !== entry && qty > 0 && t.status === 'CLOSED') {
+                      const rate = Number(t.usdtRate) || 85;
+                      const risk = Math.abs(entry - sl) * qty * (entry > 100 && qty < 1000 ? rate : 1);
+                      if (risk > 0) return pnlAmount / risk;
+                    }
+                    return null;
+                  })();
+
                   return (
-                    <tr key={tradeId} className={`transition ${isDark ? 'hover:bg-[#111726]/60' : 'hover:bg-slate-50'}`}>
-                      <td className={`py-3 px-3 font-mono text-[11px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>{formatDate(t.entryDate)}</td>
-                      <td className={`py-3 px-3 font-bold font-mono flex items-center ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                        <CryptoIcon symbol={t.symbol} className="w-5 h-5 mr-2 shrink-0" />
-                        <span>{t.symbol || 'N/A'}</span>
+                    <tr 
+                      key={tradeId} 
+                      onClick={() => onViewTradeDetail && onViewTradeDetail(t)}
+                      className={`transition cursor-pointer ${isDark ? 'hover:bg-[#111726]/80' : 'hover:bg-slate-50'}`}
+                    >
+                      <td className={`py-3 px-3 font-mono text-[11px] whitespace-nowrap ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                        <div>{formatDate(t.entryDate)}</div>
+                        <span className="text-[9px] text-slate-500">{t.session || 'NY'}</span>
+                      </td>
+                      <td className={`py-3 px-3 font-bold font-mono ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                        <div className="flex items-center">
+                          <CryptoIcon symbol={t.symbol} className="w-5 h-5 mr-2 shrink-0" />
+                          <div>
+                            <span className="block">{t.symbol || 'N/A'}</span>
+                            {(t.isAutomated || t.source === 'DELTA_EXCHANGE') && (
+                              <span className="text-[9px] text-amber-400 font-sans font-bold">Delta Auto</span>
+                            )}
+                          </div>
+                        </div>
                       </td>
                       <td className="py-3 px-3">
                         <span className={`px-2 py-0.5 rounded-md text-[9px] font-mono font-extrabold uppercase border inline-block ${
@@ -217,35 +348,6 @@ export function TradeLogView({
                           {isLong ? 'Long' : 'Short'}
                         </span>
                       </td>
-                      <td className="py-3 px-3">
-                        {confCount === 4 ? (
-                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border inline-flex items-center space-x-1 ${
-                            isDark 
-                              ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400' 
-                              : 'bg-emerald-50 border-emerald-200 text-emerald-700'
-                          }`}>
-                            <span>⭐⭐⭐⭐</span>
-                            <span>A+ (4/4)</span>
-                          </span>
-                        ) : confCount === 3 ? (
-                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border inline-flex items-center space-x-1 ${
-                            isDark 
-                              ? 'bg-sky-500/10 border-sky-500/30 text-sky-400' 
-                              : 'bg-sky-50 border-sky-200 text-sky-700'
-                          }`}>
-                            <span>⭐⭐⭐</span>
-                            <span>B (3/4)</span>
-                          </span>
-                        ) : (
-                          <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-medium font-mono border inline-block ${
-                            isDark 
-                              ? 'bg-[#111726] border-[#1E2638] text-slate-400' 
-                              : 'bg-slate-100 border-slate-200 text-slate-600'
-                          }`}>
-                            {confCount}/4 Setup
-                          </span>
-                        )}
-                      </td>
                       <td className={`py-3 px-3 font-mono font-bold ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
                         {t.entryPrice !== undefined && t.entryPrice !== null ? formatPrice(t.entryPrice, t.symbol) : '-'}
                       </td>
@@ -255,24 +357,42 @@ export function TradeLogView({
                       <td className={`py-3 px-3 font-mono font-bold ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
                         <div>
                           <span>{t.quantity !== undefined ? t.quantity : '-'}</span>
-                          {t.lots && (
-                            <span className={`text-[10px] block font-mono font-normal ${isDark ? 'text-sky-400' : 'text-sky-600'}`}>
-                              {t.lots} Lots {t.leverage ? `(${t.leverage}x)` : ''}
-                            </span>
-                          )}
+                          <span className={`text-[10px] block font-mono font-normal ${isDark ? 'text-sky-400' : 'text-sky-600'}`}>
+                            {t.lots || t.orderLots ? `${t.lots || t.orderLots} Lots` : ''} {t.leverage ? `• ${t.leverage}x` : ''}
+                          </span>
                         </div>
                       </td>
-                      <td className="py-3 px-3 font-mono">
+                      <td className="py-3 px-3 font-mono text-[11px]">
+                        {t.status === 'CLOSED' ? (
+                          <span className={grossPnL >= 0 ? 'text-emerald-400' : 'text-rose-400'}>
+                            {grossPnL >= 0 ? '+' : ''}{formatCurrency(grossPnL, currency)}
+                          </span>
+                        ) : '-'}
+                      </td>
+                      <td className="py-3 px-3 font-mono text-[11px] text-amber-400">
+                        {totalFees > 0 ? `-${formatCurrency(totalFees, currency)}` : '-'}
+                      </td>
+                      <td className="py-3 px-3 font-mono whitespace-nowrap">
                         {t.status === 'CLOSED' ? (
                           <span className={`font-black ${
                             pnlAmount >= 0 
                               ? isDark ? 'text-emerald-400' : 'text-emerald-600' 
                               : isDark ? 'text-rose-400' : 'text-rose-600'
                           }`}>
-                            {pnlAmount >= 0 ? '+' : ''}{formatCurrency(pnlAmount, currency)} ({formatPercent(pnlPercent)})
+                            {pnlAmount >= 0 ? '+' : ''}{formatCurrency(pnlAmount, currency)}
+                            <span className="text-[9px] block font-normal opacity-80">{formatPercent(pnlPercent)}</span>
                           </span>
                         ) : (
-                          <span className={`font-semibold ${isDark ? 'text-purple-400' : 'text-purple-600'}`}>Open Position</span>
+                          <span className={`font-semibold ${isDark ? 'text-purple-400' : 'text-purple-600'}`}>Open</span>
+                        )}
+                      </td>
+                      <td className="py-3 px-3 font-mono font-bold text-[11px]">
+                        {rMultiple !== null ? (
+                          <span className={rMultiple >= 0 ? 'text-emerald-400' : 'text-rose-400'}>
+                            {rMultiple >= 0 ? '+' : ''}{rMultiple.toFixed(2)}R
+                          </span>
+                        ) : (
+                          <span className="text-slate-500">--</span>
                         )}
                       </td>
                       <td className="py-3 px-3">
@@ -284,7 +404,7 @@ export function TradeLogView({
                           {t.status || 'CLOSED'}
                         </span>
                       </td>
-                      <td className="py-3 px-3 text-right space-x-1.5">
+                      <td className="py-3 px-3 text-right space-x-1.5" onClick={(e) => e.stopPropagation()}>
                         {t.chartUrl && (
                           <button 
                             onClick={() => onViewTradeChart(t)} 
@@ -296,7 +416,7 @@ export function TradeLogView({
                           </button>
                         )}
                         <button 
-                          onClick={() => onEditTrade(t)} 
+                          onClick={() => (t.isAutomated || t.source === 'DELTA_EXCHANGE') && onViewTradeDetail ? onViewTradeDetail(t) : onEditTrade(t)} 
                           className={`p-1 rounded-lg transition cursor-pointer ${
                             isDark ? 'text-slate-400 hover:text-white hover:bg-[#1E2638]' : 'text-slate-400 hover:text-slate-900 hover:bg-slate-100'
                           }`}

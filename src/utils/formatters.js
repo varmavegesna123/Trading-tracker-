@@ -31,33 +31,54 @@ export const formatPercent = (value) => {
 };
 
 /**
- * Format dates cleanly (e.g. 28 Jul 2026)
+ * Format dates cleanly in Asia/Kolkata (e.g. 28 Jul 2026)
  */
 export const formatDate = (dateString) => {
   if (!dateString) return '-';
   const date = new Date(dateString);
   if (isNaN(date.getTime())) return dateString;
-  return new Intl.DateTimeFormat('en-US', {
+  return new Intl.DateTimeFormat('en-IN', {
     day: '2-digit',
     month: 'short',
-    year: 'numeric'
+    year: 'numeric',
+    timeZone: 'Asia/Kolkata'
   }).format(date);
 };
 
 /**
- * Format dates with time (e.g. 28 Jul 2026, 10:30 AM)
+ * Format dates with time in Asia/Kolkata IST (e.g. 28 Jul 2026, 10:30 AM)
  */
 export const formatDateTime = (dateString) => {
   if (!dateString) return '-';
   const date = new Date(dateString);
   if (isNaN(date.getTime())) return dateString;
-  return new Intl.DateTimeFormat('en-US', {
+  return new Intl.DateTimeFormat('en-IN', {
     day: '2-digit',
     month: 'short',
     year: 'numeric',
     hour: '2-digit',
-    minute: '2-digit'
+    minute: '2-digit',
+    hour12: true,
+    timeZone: 'Asia/Kolkata'
   }).format(date);
+};
+
+/**
+ * Extract YYYY-MM-DD calendar date key in Asia/Kolkata timezone
+ */
+export const getDateKeyIST = (dateString) => {
+  if (!dateString) return '';
+  const date = new Date(dateString);
+  if (isNaN(date.getTime())) {
+    return typeof dateString === 'string' ? dateString.slice(0, 10) : '';
+  }
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    timeZone: 'Asia/Kolkata'
+  }).format(date);
+  return parts;
 };
 
 /**

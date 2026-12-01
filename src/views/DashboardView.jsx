@@ -28,8 +28,9 @@ import {
   Cell,
   CartesianGrid
 } from 'recharts';
-import { formatCurrency, formatPrice, formatDate, calculateTradePnL } from '../utils/formatters';
+import { formatCurrency, formatPrice, formatDate, getDateKeyIST, calculateTradePnL } from '../utils/formatters';
 import { CryptoIcon } from '../utils/cryptoIcons';
+import { ExchangeLogo } from '../components/TradeModal';
 
 const CYAN = '#38BDF8';
 const GREEN = '#10B981';
@@ -44,6 +45,9 @@ export function DashboardView({
   onOpenCapitalModal,
   onOpenImportModal,
   onViewTradeChart,
+  onViewTradeDetail,
+  brokerStatus = null,
+  onOpenBrokerModal,
   setCurrentTab 
 }) {
 
@@ -85,6 +89,10 @@ export function DashboardView({
     let breakevenCount = 0;
     let totalWinAmt = 0;
     let totalLossAmt = 0;
+    let grossPnLTotal = 0;
+    let totalFeesAmt = 0;
+    let totalRMultiple = 0;
+    let rMultipleCount = 0;
     let best = null;
     let worst = null;
 
@@ -102,8 +110,15 @@ export function DashboardView({
     const chartPoints = [{ date: 'Start', equity: netCapitalInjected }];
 
     sortedClosed.forEach(t => {
-      const { pnlAmount } = calculateTradePnL(t);
+      const { pnlAmount, grossPnL = 0, tradingFees = 0, fundingFees = 0 } = calculateTradePnL(t);
       cumulativePnL += pnlAmount;
+      grossPnLTotal += grossPnL;
+      totalFeesAmt += (tradingFees + fundingFees);
+
+      if (t.rMultiple !== undefined && t.rMultiple !== null && !isNaN(Number(t.rMultiple))) {
+        totalRMultiple += Number(t.rMultiple);
+        rMultipleCount += 1;
+      }
 
       if (t.exitDate && typeof t.exitDate === 'string') {
         const dateKey = formatDate(t.exitDate);
@@ -113,8 +128,10 @@ export function DashboardView({
           equity: netCapitalInjected + cumulativePnL
         });
 
-        const dayLabel = t.exitDate.slice(5, 10);
-        dailyPnLMap[dayLabel] = (dailyPnLMap[dayLabel] || 0) + pnlAmount;
+        const dayKey = getDateKeyIST(t.exitDate);
+        if (dayKey) {
+          dailyPnLMap[dayKey] = (dailyPnLMap[dayKey] || 0) + pnlAmount;
+        }
       }
 
       if (pnlAmount > 0) {
@@ -182,6 +199,20 @@ export function DashboardView({
 
     const maxDrawdownPercent = peakEquity > 0 ? (maxDrawdownAmt / peakEquity) * 100 : 0;
 
+    // Best and worst trading days
+    let bestDay = { date: '--', pnl: 0 };
+    let worstDay = { date: '--', pnl: 0 };
+    const dayKeys = Object.keys(dailyPnLMap);
+    if (dayKeys.length > 0) {
+      dayKeys.forEach((dk) => {
+        const v = dailyPnLMap[dk];
+        if (v > bestDay.pnl || bestDay.date === '--') bestDay = { date: dk, pnl: v };
+        if (v < worstDay.pnl || worstDay.date === '--') worstDay = { date: dk, pnl: v };
+      });
+    }
+
+    const avgRMultiple = rMultipleCount > 0 ? (totalRMultiple / rMultipleCount) : payoffRatio;
+
     const recentTrades = [...trades].sort((a, b) => new Date(b.entryDate || 0) - new Date(a.entryDate || 0)).slice(0, 5);
 
     const topStrategies = Object.keys(strategyStats).map(key => {
@@ -205,13 +236,19 @@ export function DashboardView({
       breakevenCount,
       winRate,
       netPnL,
+      grossPnLTotal,
+      totalFeesAmt,
       avgWin,
       avgLoss,
       payoffRatio,
+      avgRMultiple,
       profitFactor,
       expectancy,
       bestPnL: best || 0,
       worstPnL: worst || 0,
+      bestDay,
+      worstDay,
+      dailyPnLMap,
       maxWinStreak,
       maxLossStreak,
       totalEquity,
@@ -262,6 +299,16 @@ export function DashboardView({
                   <span>Log Trade</span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
+
+                {onOpenBrokerModal && (
+                  <button
+                    onClick={onOpenBrokerModal}
+                    className="px-4 py-2.5 bg-gradient-to-r from-[#FF7A00] to-[#00C853] hover:opacity-95 text-white font-extrabold text-xs rounded-xl transition flex items-center space-x-2 shadow-lg cursor-pointer"
+                  >
+                    <ExchangeLogo exchange="Delta Exchange" className="w-4 h-4" />
+                    <span>Connect Delta Exchange</span>
+                  </button>
+                )}
 
                 <button
                   onClick={onOpenImportModal}
@@ -404,6 +451,55 @@ export function DashboardView({
           </div>
         </div>
 
+      </div>
+
+      {/* 1B. TRADEZELLA SECONDARY PERFORMANCE KPI STRIP */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3">
+        <div className="p-3.5 rounded-xl glass-box">
+          <span className="text-[10px] font-bold uppercase text-slate-400 block">Gross P&L</span>
+          <span className={`text-sm font-bold font-mono mt-0.5 block ${data.grossPnLTotal >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+            {data.grossPnLTotal >= 0 ? '+' : ''}{formatCurrency(data.grossPnLTotal, currency)}
+          </span>
+        </div>
+
+        <div className="p-3.5 rounded-xl glass-box">
+          <span className="text-[10px] font-bold uppercase text-slate-400 block">Total Trading Fees</span>
+          <span className="text-sm font-bold font-mono text-amber-400 mt-0.5 block">
+            -{formatCurrency(data.totalFeesAmt, currency)}
+          </span>
+        </div>
+
+        <div className="p-3.5 rounded-xl glass-box">
+          <span className="text-[10px] font-bold uppercase text-slate-400 block">Avg Win / Loss</span>
+          <span className="text-xs font-bold font-mono mt-1 block">
+            <span className="text-emerald-400">{formatCurrency(data.avgWin, currency)}</span>
+            <span className="text-slate-500 mx-1">/</span>
+            <span className="text-rose-400">{formatCurrency(data.avgLoss, currency)}</span>
+          </span>
+        </div>
+
+        <div className="p-3.5 rounded-xl glass-box">
+          <span className="text-[10px] font-bold uppercase text-slate-400 block">Avg Risk / Reward</span>
+          <span className="text-sm font-bold font-mono text-[#38BDF8] mt-0.5 block">
+            {data.avgRMultiple.toFixed(2)}R
+          </span>
+        </div>
+
+        <div className="p-3.5 rounded-xl glass-box">
+          <span className="text-[10px] font-bold uppercase text-slate-400 block">Max Drawdown</span>
+          <span className="text-sm font-bold font-mono text-rose-400 mt-0.5 block">
+            -{formatCurrency(data.maxDrawdownAmt, currency)}
+          </span>
+        </div>
+
+        <div className="p-3.5 rounded-xl glass-box">
+          <span className="text-[10px] font-bold uppercase text-slate-400 block">Best / Worst Day</span>
+          <div className="text-[11px] font-bold font-mono mt-0.5 flex items-center space-x-1.5 truncate">
+            <span className="text-emerald-400">{data.bestDay.date !== '--' ? formatCurrency(data.bestDay.pnl, currency, 'INR', { notation: 'compact' }) : '--'}</span>
+            <span className="text-slate-500">/</span>
+            <span className="text-rose-400">{data.worstDay.date !== '--' && data.worstDay.pnl < 0 ? formatCurrency(data.worstDay.pnl, currency, 'INR', { notation: 'compact' }) : '--'}</span>
+          </div>
+        </div>
       </div>
 
       {/* 2. MAIN CHARTS ROW (2/3 EQUITY CURVE + 1/3 CALENDAR & DISTRIBUTION) */}
@@ -553,7 +649,11 @@ export function DashboardView({
                 {data.recentTrades.map(t => {
                   const { pnlAmount } = calculateTradePnL(t);
                   return (
-                    <tr key={t.id} className="hover:bg-[#0B0F19]/50 transition">
+                    <tr 
+                      key={t.id} 
+                      onClick={() => onViewTradeDetail && onViewTradeDetail(t)}
+                      className="hover:bg-[#0B0F19]/50 transition cursor-pointer"
+                    >
                       <td className="py-2.5 px-3 font-mono text-slate-400">{formatDate(t.entryDate)}</td>
                       <td className="py-2.5 px-3 font-bold text-white font-mono flex items-center">
                         <CryptoIcon symbol={t.symbol} className="w-4 h-4 mr-2 shrink-0" />

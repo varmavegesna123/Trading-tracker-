@@ -18,3 +18,11 @@ export const DJANGO_AUTH_SIGNUP_URL = API_BASE_URL ? `${API_BASE_URL}/api/auth/s
 export const DJANGO_AUTH_VERIFY_OTP_URL = API_BASE_URL ? `${API_BASE_URL}/api/auth/verify-otp/` : '/api/auth/verify-otp/';
 export const DJANGO_AUTH_RESEND_OTP_URL = API_BASE_URL ? `${API_BASE_URL}/api/auth/resend-otp/` : '/api/auth/resend-otp/';
 export const DJANGO_AUTH_SOCIAL_URL = API_BASE_URL ? `${API_BASE_URL}/api/auth/social/` : '/api/auth/social/';
+
+// Delta Exchange India Broker API Endpoints
+export const DJANGO_BROKER_DELTA_CONNECT_URL = API_BASE_URL ? `${API_BASE_URL}/api/broker/delta/connect/` : '/api/broker/delta/connect/';
+export const DJANGO_BROKER_DELTA_STATUS_URL = API_BASE_URL ? `${API_BASE_URL}/api/broker/delta/status/` : '/api/broker/delta/status/';
+export const DJANGO_BROKER_DELTA_SYNC_URL = API_BASE_URL ? `${API_BASE_URL}/api/broker/delta/sync/` : '/api/broker/delta/sync/';
+export const DJANGO_BROKER_DELTA_DISCONNECT_URL = API_BASE_URL ? `${API_BASE_URL}/api/broker/delta/disconnect/` : '/api/broker/delta/disconnect/';
+export const DJANGO_BROKER_DELTA_TRADES_URL = API_BASE_URL ? `${API_BASE_URL}/api/broker/delta/trades/` : '/api/broker/delta/trades/';
+export const DJANGO_BROKER_DELTA_MOCK_SEED_URL = API_BASE_URL ? `${API_BASE_URL}/api/broker/delta/mock-seed/` : '/api/broker/delta/mock-seed/';
