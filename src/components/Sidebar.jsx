@@ -149,81 +149,75 @@ export function Sidebar({
 
       {/* Footer Area: Hidden/Compact when collapsed */}
       {!collapsed && (
-        <div className="p-3 space-y-3">
-          {/* Redesigned Pro Trader User Profile Card (Light & Dark Mode Compatible) */}
-          <div className={`rounded-2xl p-3.5 transition-all space-y-2.5 border ${
+        <div className="p-3 space-y-2.5">
+          {/* Ultra-Clean Premium User Profile Card */}
+          <div className={`rounded-2xl p-3 transition-all space-y-2.5 border ${
             darkMode 
-              ? 'bg-gradient-to-b from-[#111726] to-[#0B0F19] border-[#1E2638] hover:border-sky-500/40 shadow-lg shadow-black/20' 
-              : 'bg-white border-slate-200 hover:border-sky-500/40 shadow-sm'
+              ? 'bg-[#0E1320]/90 border-[#1E2638] hover:border-sky-500/30 shadow-lg shadow-black/25' 
+              : 'bg-white border-slate-200 hover:border-sky-400/50 shadow-sm'
           }`}>
-            {/* Top row: Avatar, Name, Email, Status */}
+            {/* Top row: Premium Circular Avatar, Name, Email */}
             <div 
               onClick={onOpenAuthModal}
               className="flex items-center space-x-3 cursor-pointer group"
               title="Click to manage account profile"
             >
-              {/* Dynamic Avatar with Active Indicator */}
+              {/* Premium Circular Gradient Avatar */}
               <div className="relative shrink-0">
-                <div className={`w-10 h-10 rounded-xl font-bold text-xs flex items-center justify-center font-mono shadow-inner group-hover:scale-105 transition border ${
+                <div className={`w-10 h-10 rounded-full font-extrabold text-xs tracking-wider flex items-center justify-center font-jakarta transition-transform duration-200 group-hover:scale-105 ${
                   darkMode 
-                    ? 'bg-gradient-to-tr from-[#38BDF8]/20 via-sky-600/30 to-indigo-600/30 border-[#38BDF8]/40 text-[#38BDF8] group-hover:border-[#38BDF8]' 
-                    : 'bg-sky-50 border-sky-200 text-sky-600 group-hover:border-sky-400'
+                    ? 'bg-gradient-to-br from-[#38BDF8] via-[#0EA5E9] to-[#2563EB] text-white ring-2 ring-[#38BDF8]/25 shadow-md shadow-sky-500/20' 
+                    : 'bg-gradient-to-br from-sky-500 to-blue-600 text-white ring-2 ring-sky-200 shadow-sm'
                 }`}>
                   {initials}
                 </div>
-                <span className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-emerald-500 ring-2 ${
-                  darkMode ? 'ring-[#0B0F19]' : 'ring-white'
+                <span className={`absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 ${
+                  darkMode ? 'ring-[#0E1320]' : 'ring-white'
                 }`} title="Active Session" />
               </div>
 
               {/* Name & Login Email */}
               <div className="flex flex-col min-w-0 flex-1">
                 <div className="flex items-center space-x-1.5">
-                  <span className={`text-xs font-bold truncate font-jakarta transition ${
+                  <span className={`text-[13px] font-bold truncate font-jakarta transition ${
                     darkMode ? 'text-white group-hover:text-[#38BDF8]' : 'text-slate-900 group-hover:text-sky-600'
                   }`}>
                     {displayName}
                   </span>
-                  <ShieldCheck className={`w-3.5 h-3.5 shrink-0 ${darkMode ? 'text-[#38BDF8]' : 'text-sky-500'}`} title="Verified Trader" />
+                  <ShieldCheck className={`w-3.5 h-3.5 shrink-0 ${darkMode ? 'text-sky-400' : 'text-sky-500'}`} title="Verified Trader" />
                 </div>
                 
-                {/* Prominently visible login email */}
-                <div className={`flex items-center space-x-1 transition ${
+                <span className={`text-[11px] font-mono truncate ${
                   darkMode ? 'text-slate-400 group-hover:text-slate-300' : 'text-slate-500 group-hover:text-slate-700'
-                }`}>
-                  <Mail className={`w-3 h-3 shrink-0 ${darkMode ? 'text-slate-500' : 'text-slate-400'}`} />
-                  <span className={`text-[11px] font-mono truncate ${
-                    darkMode ? 'text-slate-300' : 'text-slate-600'
-                  }`} title={displayEmail}>
-                    {displayEmail}
-                  </span>
-                </div>
+                }`} title={displayEmail}>
+                  {displayEmail}
+                </span>
               </div>
             </div>
 
-            {/* Bottom row: Pro Plan Active Pill & Quick Actions */}
+            {/* Bottom row: Minimalist Pro Badge & Actions */}
             <div className={`flex items-center justify-between pt-2 border-t ${
-              darkMode ? 'border-[#1E2638]/60' : 'border-slate-100'
+              darkMode ? 'border-[#1E2638]/70' : 'border-slate-100'
             }`}>
-              <div className={`flex items-center space-x-1 px-2 py-0.5 rounded-full text-[10px] font-bold font-mono tracking-wider border ${
+              <div className={`inline-flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold font-mono tracking-wide border ${
                 darkMode 
-                  ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400' 
-                  : 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                  ? 'bg-sky-500/10 border-sky-500/25 text-sky-400' 
+                  : 'bg-sky-50 border-sky-200 text-sky-700'
               }`}>
-                <Crown className={`w-3 h-3 ${darkMode ? 'text-amber-400' : 'text-amber-500'}`} />
-                <span>{user?.plan || 'PREMIUM PLAN'}</span>
+                <Crown className="w-3 h-3 text-amber-400" />
+                <span>{user?.plan || 'PRO TERMINAL'}</span>
               </div>
 
               <div className="flex items-center space-x-1">
                 <button
                   type="button"
                   onClick={onOpenAuthModal}
-                  className={`p-1 rounded-lg transition ${
+                  className={`p-1.5 rounded-lg transition cursor-pointer ${
                     darkMode 
                       ? 'text-slate-400 hover:text-white hover:bg-[#1E2638]' 
                       : 'text-slate-400 hover:text-slate-700 hover:bg-slate-100'
                   }`}
-                  title="Switch / Manage Account"
+                  title="Manage Account"
                 >
                   <ChevronDown className="w-3.5 h-3.5" />
                 </button>
@@ -234,7 +228,7 @@ export function Sidebar({
                       e.stopPropagation();
                       onLogout();
                     }}
-                    className={`p-1 rounded-lg transition ${
+                    className={`p-1.5 rounded-lg transition cursor-pointer ${
                       darkMode 
                         ? 'text-slate-400 hover:text-rose-400 hover:bg-rose-500/10' 
                         : 'text-slate-400 hover:text-rose-600 hover:bg-rose-50'
@@ -279,14 +273,14 @@ export function Sidebar({
 
       {collapsed && (
         <div className="pb-4 flex flex-col items-center space-y-3">
-          {/* Collapsed User Avatar */}
+          {/* Collapsed Circular Premium Avatar */}
           <button
             onClick={onOpenAuthModal}
-            className="relative w-10 h-10 rounded-xl bg-gradient-to-tr from-[#38BDF8]/20 via-sky-600/30 to-indigo-600/30 border border-[#38BDF8]/40 text-[#38BDF8] font-bold text-xs flex items-center justify-center font-mono hover:scale-105 transition"
+            className="relative w-10 h-10 rounded-full bg-gradient-to-br from-[#38BDF8] via-[#0EA5E9] to-[#2563EB] text-white ring-2 ring-[#38BDF8]/25 font-extrabold text-xs tracking-wider flex items-center justify-center font-jakarta hover:scale-105 transition shadow-md shadow-sky-500/20 cursor-pointer"
             title={`${displayName} (${displayEmail})`}
           >
             {initials}
-            <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-[#0B0F19]" />
+            <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 ring-[#0B0F19]" />
           </button>
 
           <button

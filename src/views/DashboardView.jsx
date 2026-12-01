@@ -317,14 +317,6 @@ export function DashboardView({
                   <Upload className="w-3.5 h-3.5 text-[#38BDF8]" />
                   <span>Import CSV</span>
                 </button>
-
-                <button
-                  onClick={onOpenCapitalModal}
-                  className="px-4 py-2.5 bg-[#0B0F19] hover:bg-[#1E2638] text-slate-300 font-semibold text-xs rounded-xl border border-[#1E2638] transition flex items-center space-x-1.5 cursor-pointer"
-                >
-                  <Wallet className="w-3.5 h-3.5 text-slate-400" />
-                  <span>Deposit Capital</span>
-                </button>
               </div>
             </div>
 
@@ -446,7 +438,7 @@ export function DashboardView({
               {formatCurrency(data.totalEquity, currency)}
             </h3>
             <span className="text-[11px] font-semibold text-slate-400 mt-1 block">
-              Injected: {formatCurrency(data.netCapitalInjected, currency)}
+              {data.netCapitalInjected !== 0 ? `Base Equity + Net P&L` : `Cumulative Closed Equity`}
             </span>
           </div>
         </div>
